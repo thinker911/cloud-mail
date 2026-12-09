@@ -45,6 +45,7 @@ const emailService = {
 			searchType,
 			startDate,
 			endDate,
+			readStatus,
 		} = params;
 
 		size = Number(size);
@@ -82,6 +83,12 @@ const emailService = {
 			allReceive = accountRow.allReceive;
 		}
 
+		// 已读筛选：0 未读、1 已读，其它值视为不筛选
+		readStatus = readStatus === undefined || readStatus === '' || readStatus === null ? null : Number(readStatus);
+		if (readStatus !== 0 && readStatus !== 1) {
+			readStatus = null;
+		}
+
 		const filters = this.emailListFilters({
 			userId,
 			accountId,
@@ -93,6 +100,7 @@ const emailService = {
 			searchType,
 			startDate,
 			endDate,
+			readStatus,
 		});
 		const countFilters = this.emailListFilters({
 			userId,
@@ -104,6 +112,7 @@ const emailService = {
 			searchType,
 			startDate,
 			endDate,
+			readStatus,
 		});
 		const columns = full ? emailListColumns : emailBriefColumns;
 
@@ -225,6 +234,7 @@ const emailService = {
 		searchType,
 		startDate,
 		endDate,
+		readStatus,
 	}) {
 		const conditions = [
 			eq(email.userId, userId),
@@ -234,6 +244,10 @@ const emailService = {
 		];
 		if (!allReceive) {
 			conditions.push(eq(email.accountId, accountId));
+		}
+		// 0 只看未读，1 只看已读
+		if (readStatus === 0 || readStatus === 1) {
+			conditions.push(eq(email.unread, readStatus));
 		}
 		if (withCursor && emailId) {
 			conditions.push(timeSort ? gt(email.emailId, emailId) : lt(email.emailId, emailId));

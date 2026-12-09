@@ -115,6 +115,8 @@ function onWsMessage(event) {
   if (!allReceive && event?.accountId != null && Number(event.accountId) !== Number(accountStore.currentAccountId)) {
     return
   }
+  // 已读视图下新邮件不该出现，忽略增量推送
+  if (emailStore.searchParams.readStatus === 1) return
   schedulePullLatest()
 }
 

@@ -15,7 +15,7 @@
         <Icon v-perm="'email:delete'" class="icon delete" icon="uiw:delete" width="16" height="16"
               v-if="getSelectedMailsIds().length > 0"
               @click="handleDelete"/>
-        <div class="mark-read" v-if="getSelectedMailsIds().length > 0 && showUnread" @click="handleRead">
+        <div class="mark-read" v-if="getSelectedMailsIds().length > 0 && showUnread && !isReadOnlyView" @click="handleRead">
           <Icon icon="fluent:mail-read-20-regular" width="19" height="19"/>
           <span class="mark-read-text">{{ checkAll ? $t('markAllAsRead') : $t('markAsRead') }}</span>
         </div>
@@ -140,7 +140,7 @@
                        :showUserInfo="showUserInfo"
                        :type="type"/>
       <div class="empty" v-if="noLoading && emailList.length === 0 && !loading">
-        <el-empty :image-size="isMobile ? 120 : null" :description="$t('noMessagesFound')"/>
+        <el-empty :image-size="isMobile ? 120 : null" :description="emptyText"/>
       </div>
     </div>
     <el-dropdown
@@ -310,6 +310,17 @@ const {t} = useI18n()
 const settingStore = useSettingStore()
 const uiStore = useUiStore();
 const emailStore = useEmailStore();
+// 收件箱「已读邮件」视图下无需再提供批量已读
+const isReadOnlyView = computed(() => props.type === 'email' && emailStore.searchParams.readStatus === 1);
+// 空列表文案区分当前筛选
+const emptyText = computed(() => {
+  if (props.type === 'email') {
+    const readStatus = emailStore.searchParams.readStatus
+    if (readStatus === 1) return t('noReadEmail')
+    if (readStatus === 0) return t('noUnreadEmail')
+  }
+  return t('noMessagesFound')
+});
 const loading = ref(false);
 const followLoading = ref(false);
 const noLoading = ref(false);

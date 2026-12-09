@@ -2,7 +2,7 @@
   <div class="header">
     <div class="header-btn">
       <hanburger @click="changeAside"></hanburger>
-      <span class="breadcrumb-item">{{ $t(route.meta.title) }}</span>
+      <span class="breadcrumb-item">{{ breadcrumbTitle }}</span>
     </div>
     <div v-perm="'email:send'" class="writer-box">
       <el-button
@@ -128,6 +128,17 @@ const userDropdownRef = ref(null)
 const userCardVisible = ref(false)
 const outsidePointerEvents = ['mousedown', 'pointerup', 'mouseup', 'click', 'pointercancel']
 let blockOutsideClick = false
+
+// 收件箱页标题跟随左侧二级菜单的筛选变化
+const breadcrumbTitle = computed(() => {
+  if (route.meta.name === 'email') {
+    const readStatus = emailStore.searchParams.readStatus
+    if (readStatus === 1) return t('inboxRead')
+    if (readStatus === 0) return t('inboxUnread')
+    return t('inboxAll')
+  }
+  return t(route.meta.title)
+})
 const inboxSearchOptions = computed(() => [
   {label: t('subject'), type: 'subject'},
   {label: t('searchSummaryContent'), type: 'content'},

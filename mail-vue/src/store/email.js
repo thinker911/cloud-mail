@@ -23,6 +23,8 @@ export const useEmailStore = defineStore('email', {
             type: 'subject',
             startDate: '',
             endDate: '',
+            // null 全部，0 只看未读，1 只看已读
+            readStatus: null,
         },
     }),
     persist: {

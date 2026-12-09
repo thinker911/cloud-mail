@@ -1,5 +1,8 @@
 const en = {
     inbox: 'Inbox',
+    inboxAll: 'All mail',
+    inboxRead: 'Read',
+    inboxUnread: 'Unread',
     compose: 'Compose',
     drafts: 'Drafts',
     sent: 'Sent',
@@ -13,6 +16,8 @@ const en = {
     SystemSettings: 'System Settings',
     noMoreData: 'No more data',
     noMessagesFound: 'No messages found',
+    noReadEmail: 'No read mail yet',
+    noUnreadEmail: 'No unread mail',
     addAccount: 'Add email address',
     emailAccount: 'Email',
     account: 'Address',

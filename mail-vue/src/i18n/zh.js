@@ -1,5 +1,8 @@
 const zh = {
     inbox: '收件箱',
+    inboxAll: '全部邮件',
+    inboxRead: '已读邮件',
+    inboxUnread: '未读邮件',
     compose: '撰写邮件',
     drafts: '草稿箱',
     sent: '已发送',
@@ -13,6 +16,8 @@ const zh = {
     SystemSettings: '系统设置',
     noMoreData: '没有更多数据了',
     noMessagesFound: '没有任何邮件',
+    noReadEmail: '没有已读邮件',
+    noUnreadEmail: '没有未读邮件',
     addAccount: '添加邮箱',
     emailAccount: '邮箱',
     account: '邮箱',

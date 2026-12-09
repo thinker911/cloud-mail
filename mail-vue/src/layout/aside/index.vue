@@ -9,12 +9,26 @@
         <Icon icon="hugeicons:quill-write-01" width="22" height="22" />
         <span>{{ $t('compose') }}</span>
       </button>
-      <el-menu :collapse="false" text-color="#fff" active-text-color="#fff" style="margin-top: 6px">
-        <el-menu-item @click="router.push({name: 'email'})" index="email"
-                      :class="route.meta.name === 'email' ? 'choose-item' : ''">
-          <Icon icon="hugeicons:mailbox-01" width="20" height="20" />
-          <span class="menu-name" style="margin-left: 16px">{{$t('inbox')}}</span>
-        </el-menu-item>
+      <el-menu :collapse="false" text-color="#fff" active-text-color="#fff" style="margin-top: 6px"
+               :default-openeds="['inbox']">
+        <el-sub-menu index="inbox" :class="route.meta.name === 'email' ? 'inbox-group-active' : ''">
+          <template #title>
+            <Icon icon="hugeicons:mailbox-01" width="20" height="20" />
+            <span class="menu-name" style="margin-left: 16px">{{$t('inbox')}}</span>
+          </template>
+          <el-menu-item index="inbox-all" @click="openInbox(null)"
+                        :class="isInboxActive(null) ? 'choose-item' : ''">
+            <span class="menu-name sub-item">{{$t('inboxAll')}}</span>
+          </el-menu-item>
+          <el-menu-item index="inbox-read" @click="openInbox(1)"
+                        :class="isInboxActive(1) ? 'choose-item' : ''">
+            <span class="menu-name sub-item">{{$t('inboxRead')}}</span>
+          </el-menu-item>
+          <el-menu-item index="inbox-unread" @click="openInbox(0)"
+                        :class="isInboxActive(0) ? 'choose-item' : ''">
+            <span class="menu-name sub-item">{{$t('inboxUnread')}}</span>
+          </el-menu-item>
+        </el-sub-menu>
         <el-menu-item @click="router.push({name: 'send'})" index="send" v-perm="'email:send'"
                       :class="route.meta.name === 'send' ? 'choose-item' : ''">
           <Icon icon="cil:send" width="20" height="20" />
@@ -80,12 +94,27 @@ import { useRoute } from "vue-router";
 import {Icon} from "@iconify/vue";
 import {useSettingStore} from "@/store/setting.js";
 import {useUiStore} from "@/store/ui.js";
+import {useEmailStore} from "@/store/email.js";
 
 const settingStore = useSettingStore();
 const uiStore = useUiStore();
+const emailStore = useEmailStore();
 const route = useRoute();
 const logoUrl = `${import.meta.env.BASE_URL}mail.png`
 const titleUsesDisplayFont = computed(() => !/\p{Script=Han}/u.test(settingStore.settings.title || ''))
+
+// 收件箱二级菜单：null 全部、0 未读、1 已读
+function openInbox(readStatus) {
+  emailStore.searchParams.readStatus = readStatus
+  if (route.meta.name !== 'email') {
+    router.push({name: 'email'})
+  }
+}
+
+function isInboxActive(readStatus) {
+  const current = emailStore.searchParams.readStatus ?? null
+  return route.meta.name === 'email' && current === readStatus
+}
 
 function openCompose() {
   uiStore.writerRef.open()
@@ -195,6 +224,24 @@ function openCompose() {
   backdrop-filter: blur(4px);
 }
 
+/* 收件箱为分组标题：默认透明，进入收件箱页时与二级菜单同款高亮 */
+:deep(.el-sub-menu > .el-sub-menu__title),
+:deep(.el-sub-menu.is-active > .el-sub-menu__title),
+:deep(.el-sub-menu.is-opened > .el-sub-menu__title) {
+  background: transparent !important;
+  color: #fff !important;
+}
+
+:deep(.el-sub-menu.inbox-group-active > .el-sub-menu__title) {
+  background: var(--aside-menu-active-background) !important;
+  backdrop-filter: blur(4px);
+  border-radius: var(--el-border-radius-base);
+}
+
+:deep(.el-sub-menu > .el-sub-menu__title:hover) {
+  background: rgba(255, 255, 255, 0.08) !important;
+}
+
 @media (hover: hover) {
   .el-menu-item:hover {
     background: rgba(255, 255, 255, 0.08) !important;
@@ -203,6 +250,23 @@ function openCompose() {
 
 .menu-name {
   user-select: none;
+}
+
+/* 收件箱二级菜单 */
+:deep(.el-sub-menu .el-sub-menu__title) {
+  color: #fff;
+}
+
+:deep(.el-sub-menu .el-menu-item) {
+  min-width: 0;
+  height: 42px;
+  line-height: 42px;
+  padding-left: 52px !important;
+}
+
+.sub-item {
+  font-size: 14px;
+  opacity: 0.88;
 }
 
 
