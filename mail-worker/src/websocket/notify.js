@@ -43,3 +43,43 @@ export function notifyMailWsFromContext(c, emailRow) {
 	}
 	notifyMailWs(c.env, ctx, emailRow);
 }
+
+// 已读状态变化后推送：让个人收件箱与全部邮件页同步这条邮件的阅读状态。
+// all=true 表示批量已读（readAll），客户端应重新拉取列表而不是逐条改。
+export function notifyReadWs(env, ctx, { userId, emailIds, all }) {
+	if (!env?.ws) {
+		return;
+	}
+
+	const payload = {
+		type: 'read',
+		emailIds: emailIds || [],
+		userId: userId || 0,
+		all: Boolean(all)
+	};
+
+	const tasks = [env.ws.getByName(ALL_EMAIL_HUB).notify(payload)];
+	if (userId) {
+		tasks.push(env.ws.getByName(String(userId)).notify(payload));
+	}
+
+	const task = Promise.all(tasks).catch(err => {
+		console.error('ws notify read failed', err);
+	});
+
+	if (ctx && typeof ctx.waitUntil === 'function') {
+		ctx.waitUntil(task);
+	} else {
+		void task;
+	}
+}
+
+export function notifyReadWsFromContext(c, payload) {
+	let ctx;
+	try {
+		ctx = c.executionCtx;
+	} catch {
+		ctx = undefined;
+	}
+	notifyReadWs(c.env, ctx, payload);
+}

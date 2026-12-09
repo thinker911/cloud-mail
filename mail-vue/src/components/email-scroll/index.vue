@@ -15,9 +15,10 @@
         <Icon v-perm="'email:delete'" class="icon delete" icon="uiw:delete" width="16" height="16"
               v-if="getSelectedMailsIds().length > 0"
               @click="handleDelete"/>
-        <Icon v-perm="'email:delete'" class="icon delete" icon="fluent:mail-read-20-regular" width="21" height="21"
-              v-if="getSelectedMailsIds().length > 0 && showUnread"
-              @click="handleRead"/>
+        <div class="mark-read" v-if="getSelectedMailsIds().length > 0 && showUnread" @click="handleRead">
+          <Icon icon="fluent:mail-read-20-regular" width="19" height="19"/>
+          <span class="mark-read-text">{{ checkAll ? $t('markAllAsRead') : $t('markAsRead') }}</span>
+        </div>
       </div>
 
       <div class="header-right">
@@ -252,6 +253,7 @@ const props = defineProps({
   getEmailList: Function,
   emailDelete: Function,
   emailRead: Function,
+  emailReadAll: Function,
   starAdd: Function,
   starCancel: Function,
   cancelSuccess: Function,
@@ -603,6 +605,15 @@ function changeAccountShow() {
 }
 
 const handleRead = () => {
+  // 全选状态下直接对该账号/全部邮箱下的所有未读邮件生效，避免受单次选择上限影响
+  if (checkAll.value && props.emailReadAll) {
+    props.emailReadAll();
+    emailList.forEach(item => {
+      item.unread = EmailUnreadEnum.READ;
+      item.checked = false;
+    });
+    return;
+  }
   const emailIds = getSelectedMailsIds();
   props.emailRead(emailIds);
   localRead(emailIds);
@@ -1366,6 +1377,25 @@ function renderHighlight(value) {
     row-gap: 8px;
     padding-left: 2px;
     color: var(--el-text-color-primary);;
+  }
+
+  .mark-read {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 10px;
+    border-radius: 14px;
+    cursor: pointer;
+    font-size: 13px;
+    line-height: 20px;
+    white-space: nowrap;
+    color: var(--el-color-primary);
+    background: var(--el-color-primary-light-9);
+    transition: background 200ms;
+
+    &:hover {
+      background: var(--el-color-primary-light-8);
+    }
   }
 
   .header-right {

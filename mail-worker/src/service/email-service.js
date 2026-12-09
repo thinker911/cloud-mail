@@ -26,7 +26,7 @@ import telegramService from './telegram-service';
 import webhookService from './webhook-service';
 import forwardMime from '../utils/forward-mime';
 import verifyUtils from '../utils/verify-utils';
-import { notifyMailWsFromContext } from '../websocket/notify';
+import { notifyMailWsFromContext, notifyReadWsFromContext } from '../websocket/notify';
 import proxyService from './proxy-service';
 
 const emailService = {
@@ -1522,6 +1522,20 @@ const emailService = {
 	async read(c, params, userId) {
 		const { emailIds } = params;
 		await orm(c).update(email).set({ unread: emailConst.unread.READ }).where(and(eq(email.userId, userId), inArray(email.emailId, emailIds)));
+		notifyReadWsFromContext(c, { userId, emailIds });
+	},
+
+	async readAll(c, params, userId) {
+		const { accountId, allReceive, type } = params;
+		const conditions = [
+			eq(email.userId, userId),
+			eq(email.type, type ?? emailConst.type.RECEIVE),
+			eq(email.isDel, isDel.NORMAL),
+			eq(email.unread, emailConst.unread.UNREAD)
+		];
+		if (!allReceive) conditions.push(eq(email.accountId, accountId));
+		await orm(c).update(email).set({ unread: emailConst.unread.READ }).where(and(...conditions));
+		notifyReadWsFromContext(c, { userId, all: true });
 	}
 };
 

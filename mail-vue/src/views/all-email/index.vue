@@ -89,7 +89,7 @@ onMounted(() => {
   // 全部邮件实时：连共享 hub，含无人收件；重连后补拉
   allEmailWs.start({
     isEnabled: () => isAutoRefreshEnabled(settingStore.settings.autoRefresh),
-    onMessage: () => schedulePullLatest(),
+    onMessage: (event) => onWsMessage(event),
     onReconnect: () => schedulePullLatest(),
   });
 })
@@ -108,6 +108,22 @@ watch(() => settingStore.settings.autoRefresh, () => {
 
 function onRefreshSuccess() {
   allEmailWs.retryNow()
+}
+
+// 收到已读事件：逐条同步，批量已读则整表重拉
+function onWsMessage(event) {
+  if (event?.type === 'read') {
+    if (event.all) {
+      sysEmailScroll.value?.refreshList();
+      return;
+    }
+    const ids = new Set((event.emailIds || []).map(String));
+    sysEmailScroll.value?.emailList?.forEach(item => {
+      if (ids.has(String(item.emailId))) item.unread = 1;
+    });
+    return;
+  }
+  schedulePullLatest();
 }
 
 const params = reactive({

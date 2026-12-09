@@ -34,3 +34,8 @@ app.put('/email/read', async (c) => {
 	return c.json(result.ok());
 })
 
+app.put('/email/readAll', async (c) => {
+	await emailService.readAll(c, await c.req.json(), userContext.getUserId(c));
+	return c.json(result.ok());
+})
+

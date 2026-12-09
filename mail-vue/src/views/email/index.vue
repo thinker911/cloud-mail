@@ -7,6 +7,7 @@
                :star-add="starAdd"
                :star-cancel="starCancel"
                :email-read="emailRead"
+               :email-read-all="readAll"
                :show-unread="true"
                :highlight-text="emailStore.searchParams.text"
                actionLeft="4px"
@@ -21,7 +22,7 @@ import {useAccountStore} from "@/store/account.js";
 import {useEmailStore} from "@/store/email.js";
 import {useSettingStore} from "@/store/setting.js";
 import emailScroll from "@/components/email-scroll/index.vue"
-import {emailList, emailDelete, emailLatest, emailRead} from "@/request/email.js";
+import {emailList, emailDelete, emailLatest, emailRead, emailReadAll} from "@/request/email.js";
 import {starAdd, starCancel} from "@/request/star.js";
 import {defineOptions, onBeforeUnmount, onMounted, ref, watch} from "vue";
 import {sleep} from "@/utils/time-utils.js";
@@ -80,6 +81,14 @@ function onRefreshSuccess() {
   inboxWs.retryNow()
 }
 
+// 全选后一键已读：直接作用于当前账号（或全部邮箱）下的所有未读收件
+function readAll() {
+  const current = accountStore.currentAccount;
+  emailReadAll(current?.accountId, current?.allReceive, 0).then(() => {
+    scroll.value.refreshList();
+  })
+}
+
 function jumpContent(email) {
   emailStore.contentData.email = emailStore.toContentEmail(email)
   emailStore.contentData.delType = 'logic'
@@ -91,6 +100,17 @@ function jumpContent(email) {
 
 // 推送到达：非「全部收取」时忽略其它账号的信。
 function onWsMessage(event) {
+  if (event?.type === 'read') {
+    if (event.all) {
+      scroll.value?.refreshList();
+      return;
+    }
+    const ids = new Set((event.emailIds || []).map(String));
+    scroll.value?.emailList?.forEach(item => {
+      if (ids.has(String(item.emailId))) item.unread = 1;
+    });
+    return;
+  }
   const allReceive = accountStore.currentAccount.allReceive
   if (!allReceive && event?.accountId != null && Number(event.accountId) !== Number(accountStore.currentAccountId)) {
     return

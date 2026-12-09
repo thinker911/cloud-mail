@@ -17,6 +17,10 @@ export function emailRead(emailIds) {
     return http.put('/email/read', {emailIds})
 }
 
+export function emailReadAll(accountId, allReceive, type) {
+    return http.put('/email/readAll', {accountId, allReceive, type})
+}
+
 export function emailSend(form,progress) {
     return http.post('/email/send', form,{
         onUploadProgress: (e) => {
