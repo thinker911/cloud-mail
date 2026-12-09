@@ -6,6 +6,7 @@ import { and, desc, eq, gt, inArray, notInArray, lt, count, asc, sql, ne, or, li
 import { star } from '../entity/star';
 import settingService from './setting-service';
 import accountService from './account-service';
+import permService from './perm-service';
 import BizError from '../error/biz-error';
 import emailUtils from '../utils/email-utils';
 import fileUtils from '../utils/file-utils';
@@ -30,6 +31,19 @@ import { notifyMailWsFromContext, notifyReadWsFromContext } from '../websocket/n
 import proxyService from './proxy-service';
 
 const emailService = {
+
+	// scope=all 时校验是否允许跨用户查看：管理员或拥有全部邮件查看权限
+	async canCrossUser(c, scope, userId) {
+		if (scope !== 'all') {
+			return false;
+		}
+		const user = c.get('user');
+		if (user?.email && user.email === c.env.admin) {
+			return true;
+		}
+		const permKeys = await permService.userPermKeys(c, userId);
+		return permKeys.includes('*') || permKeys.includes('all-email:query');
+	},
 
 	async list(c, params, userId) {
 
@@ -89,6 +103,8 @@ const emailService = {
 			readStatus = null;
 		}
 
+		const crossUser = await this.canCrossUser(c, params.scope, userId);
+
 		const filters = this.emailListFilters({
 			userId,
 			accountId,
@@ -101,6 +117,7 @@ const emailService = {
 			startDate,
 			endDate,
 			readStatus,
+			crossUser,
 		});
 		const countFilters = this.emailListFilters({
 			userId,
@@ -113,6 +130,7 @@ const emailService = {
 			startDate,
 			endDate,
 			readStatus,
+			crossUser,
 		});
 		const columns = full ? emailListColumns : emailBriefColumns;
 
@@ -235,14 +253,18 @@ const emailService = {
 		startDate,
 		endDate,
 		readStatus,
+		crossUser = false,
 	}) {
 		const conditions = [
-			eq(email.userId, userId),
 			eq(email.type, type),
 			eq(email.isDel, isDel.NORMAL),
 			eq(account.isDel, isDel.NORMAL),
 		];
-		if (!allReceive) {
+		// crossUser 为真时不做用户隔离（仅管理员/全部邮件权限）
+		if (!crossUser) {
+			conditions.push(eq(email.userId, userId));
+		}
+		if (!allReceive && !crossUser) {
 			conditions.push(eq(email.accountId, accountId));
 		}
 		// 0 只看未读，1 只看已读
@@ -1221,6 +1243,8 @@ const emailService = {
 			allReceive = accountRow.allReceive;
 		}
 
+		const crossUser = await this.canCrossUser(c, params.scope, userId);
+
 		const list = await orm(c).select({ ...emailListColumns }).from(email)
 			.innerJoin(
 				account,
@@ -1229,10 +1253,10 @@ const emailService = {
 			.where(
 				and(
 					gt(email.emailId, emailId),
-					eq(email.userId, userId),
+					crossUser ? undefined : eq(email.userId, userId),
 					eq(email.isDel, isDel.NORMAL),
 					eq(account.isDel, isDel.NORMAL),
-					allReceive ? undefined : eq(email.accountId, accountId),
+					(allReceive || crossUser) ? undefined : eq(email.accountId, accountId),
 					eq(email.type, emailConst.type.RECEIVE)
 				))
 			.orderBy(desc(email.emailId))
@@ -1541,13 +1565,14 @@ const emailService = {
 
 	async readAll(c, params, userId) {
 		const { accountId, allReceive, type } = params;
+		const crossUser = await this.canCrossUser(c, params.scope, userId);
 		const conditions = [
-			eq(email.userId, userId),
 			eq(email.type, type ?? emailConst.type.RECEIVE),
 			eq(email.isDel, isDel.NORMAL),
 			eq(email.unread, emailConst.unread.UNREAD)
 		];
-		if (!allReceive) conditions.push(eq(email.accountId, accountId));
+		if (!crossUser) conditions.push(eq(email.userId, userId));
+		if (!allReceive && !crossUser) conditions.push(eq(email.accountId, accountId));
 		await orm(c).update(email).set({ unread: emailConst.unread.READ }).where(and(...conditions));
 		notifyReadWsFromContext(c, { userId, all: true });
 	}

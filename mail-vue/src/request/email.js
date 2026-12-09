@@ -1,24 +1,24 @@
 import http from '@/axios/index.js';
 
-export function emailList(accountId, allReceive, emailId, timeSort, size, type, full, searchParams = {}) {
+export function emailList(accountId, allReceive, emailId, timeSort, size, type, full, searchParams = {}, scope) {
     const {type: searchType, text, startDate, endDate, readStatus} = searchParams
-    return http.get('/email/list', {params: {accountId, allReceive, emailId, timeSort, size, type, full, searchType, text, startDate, endDate, readStatus}})
+    return http.get('/email/list', {params: {accountId, allReceive, emailId, timeSort, size, type, full, searchType, text, startDate, endDate, readStatus, scope}})
 }
 
 export function emailDelete(emailIds) {
     return http.delete('/email/delete?emailIds=' + emailIds)
 }
 
-export function emailLatest(emailId, accountId, allReceive) {
-    return http.get('/email/latest', {params: {emailId, accountId, allReceive}, noMsg: true, timeout: 35 * 1000})
+export function emailLatest(emailId, accountId, allReceive, scope) {
+    return http.get('/email/latest', {params: {emailId, accountId, allReceive, scope}, noMsg: true, timeout: 35 * 1000})
 }
 
 export function emailRead(emailIds) {
     return http.put('/email/read', {emailIds})
 }
 
-export function emailReadAll(accountId, allReceive, type) {
-    return http.put('/email/readAll', {accountId, allReceive, type})
+export function emailReadAll(accountId, allReceive, type, scope) {
+    return http.put('/email/readAll', {accountId, allReceive, type, scope})
 }
 
 export function emailSend(form,progress) {

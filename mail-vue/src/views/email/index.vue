@@ -24,6 +24,7 @@ import {useSettingStore} from "@/store/setting.js";
 import emailScroll from "@/components/email-scroll/index.vue"
 import {emailList, emailDelete, emailLatest, emailRead, emailReadAll} from "@/request/email.js";
 import {starAdd, starCancel} from "@/request/star.js";
+import {hasPerm} from "@/perm/perm.js";
 import {defineOptions, onBeforeUnmount, onMounted, ref, watch} from "vue";
 import {sleep} from "@/utils/time-utils.js";
 import router from "@/router/index.js";
@@ -82,9 +83,14 @@ function onRefreshSuccess() {
 }
 
 // 全选后一键已读：直接作用于当前账号（或全部邮箱）下的所有未读收件
+// 管理员在收件箱页看全站邮件
+function listScope() {
+  return hasPerm('all-email:query') ? 'all' : undefined
+}
+
 function readAll() {
   const current = accountStore.currentAccount;
-  emailReadAll(current?.accountId, current?.allReceive, 0).then(() => {
+  emailReadAll(current?.accountId, current?.allReceive, 0, listScope()).then(() => {
     scroll.value.refreshList();
   })
 }
@@ -151,7 +157,7 @@ async function pullLatest() {
   }
 
   try {
-    const list = await emailLatest(latestId, accountId, allReceive);
+    const list = await emailLatest(latestId, accountId, allReceive, listScope());
 
     if (accountId !== accountStore.currentAccountId || allReceive !== accountStore.currentAccount.allReceive) {
       return
@@ -197,7 +203,7 @@ function getEmailList(emailId, size) {
   const accountId =  accountStore.currentAccountId;
   const allReceive = accountStore.currentAccount.allReceive;
   return emailStore.fetchList(full =>
-    emailList(accountId, allReceive, emailId, 0, size, 0, full, emailStore.searchParams)
+    emailList(accountId, allReceive, emailId, 0, size, 0, full, emailStore.searchParams, listScope())
   ).then(data => {
     data.latestEmail.reqAccountId = accountId;
     data.latestEmail.allReceive = allReceive;
