@@ -17,8 +17,16 @@ export function emailRead(emailIds) {
     return http.put('/email/read', {emailIds})
 }
 
+export function emailReadByAdmin(emailIds) {
+    return http.put('/email/readByAdmin', {emailIds})
+}
+
 export function emailReadAll(accountId, allReceive, type, scope) {
     return http.put('/email/readAll', {accountId, allReceive, type, scope})
+}
+
+export function emailTranslate(text) {
+    return http.post("/email/translate", {text}, {noMsg: true, timeout: 120 * 1000})
 }
 
 export function emailSend(form,progress) {

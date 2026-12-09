@@ -3,12 +3,19 @@
     <div class="header-actions">
       <Icon class="icon" icon="material-symbols-light:arrow-back-ios-new" width="20" height="20" @click="handleBack"/>
       <Icon v-perm="'email:delete'" class="icon" icon="uiw:delete" width="16" height="16" @click="handleDelete"/>
+      <Icon v-if="email.content || email.text" class="icon translate-btn"
+            :class="{ 'translate-on': showTranslation, 'translate-loading': translateLoading }"
+            icon="material-symbols:translate" width="20" height="20"
+            @click="toggleTranslate"/>
+      <Icon v-if="canMarkOtherRead" class="icon read-by-admin-btn"
+            icon="material-symbols:mark-email-read" width="20" height="20"
+            :title="t('markOtherRead')" @click="markOtherRead"/>
       <span class="star" v-if="emailStore.contentData.showStar">
         <Icon class="icon" @click="changeStar" v-if="email.isStar" icon="fluent-color:star-16" width="20" height="20"/>
         <Icon class="icon" @click="changeStar" v-else icon="solar:star-line-duotone" width="18.5" height="18.5"/>
       </span>
-      <Icon class="icon" v-if="emailStore.contentData.showReply" v-perm="'email:send'"  @click="openReply" icon="fluent-mdl2:reply" width="19" height="19" />
-      <Icon class="icon" v-if="emailStore.contentData.showReply" v-perm="'email:send'"  @click="openForward" icon="iconoir:arrow-up-right" width="20" height="20" />
+      <Icon class="icon" v-if="email.emailId && (emailStore.contentData.showReply || isAllMailView)" @click="openReply" icon="fluent-mdl2:reply" width="19" height="19" :title="t('reply')" />
+      <Icon class="icon" v-if="email.emailId && (emailStore.contentData.showReply || isAllMailView)" @click="openForward" icon="iconoir:arrow-up-right" width="20" height="20" />
     </div>
     <div></div>
     <el-scrollbar class="scrollbar">
@@ -43,7 +50,9 @@
             <el-alert v-if="email.status === 5" :closable="false" :title="$t('delayed')" class="email-msg" type="warning" show-icon />
           </div>
           <el-scrollbar class="htm-scrollbar" :class="!email.attList?.length ? 'bottom-distance' : ''">
-            <ShadowHtml class="shadow-html" :html="formatImage(email.content)" v-if="email.content" />
+            <pre v-if="translateLoading" class="email-text translated-text translate-pending">{{ t('translating') }}</pre>
+            <div v-else-if="showTranslation" class="email-text translated-text" v-html="translatedHtml"></div>
+            <ShadowHtml v-else-if="email.content" class="shadow-html" :html="formatImage(email.content)" />
             <pre v-else class="email-text" >{{email.text}}</pre>
           </el-scrollbar>
           <div class="att" v-if="email.attList?.length > 0">
@@ -84,11 +93,13 @@
 <script setup>
 import ShadowHtml from '@/components/shadow-html/index.vue'
 import {computed, reactive, ref, watch, onMounted, onUnmounted, nextTick} from "vue";
-import {useRouter} from 'vue-router'
+import {useRouter, useRoute} from 'vue-router'
 import {ElMessage, ElMessageBox} from 'element-plus'
-import {emailDelete, emailRead} from "@/request/email.js";
+import {emailDelete, emailRead, emailReadByAdmin, emailTranslate} from "@/request/email.js";
 import {Icon} from "@iconify/vue";
 import {useEmailStore} from "@/store/email.js";
+import {useUserStore} from "@/store/user.js";
+import {hasPerm} from "@/perm/perm.js";
 import {useAccountStore} from "@/store/account.js";
 import {formatDetailDate} from "@/utils/day.js";
 import {starAdd, starCancel} from "@/request/star.js";
@@ -107,6 +118,9 @@ const settingStore = useSettingStore();
 const accountStore = useAccountStore();
 const emailStore = useEmailStore();
 const router = useRouter()
+const route = useRoute()
+// 管理员在「全部邮件」里看别人甚至无主邮件时，也允许直接回信
+const isAllMailView = computed(() => route.params.mailbox === 'all-mail')
 const sendNameRef = ref(null)
 const senderWrapped = ref(false)
 let senderResizeObserver = null
@@ -114,6 +128,134 @@ let senderResizeObserver = null
 const showPreview = ref(false)
 const srcList = reactive([])
 
+
+// 邮件翻译
+const translateLoading = ref(false)
+const showTranslation = ref(false)
+const translatedMap = reactive({})
+const translatedQueue = []
+const translatedText = computed(() => translatedMap[email.value?.emailId] || '')
+
+function plainEmailText() {
+  const current = email.value
+  const html = current?.content || ''
+  if (html) {
+    const box = document.createElement('div')
+    box.innerHTML = html
+    box.querySelectorAll('a[href]').forEach(link => {
+      const href = link.getAttribute('href') || ''
+      if (!/^https?:\/\//i.test(href)) {
+        return
+      }
+      const label = (link.textContent || '').replace(/\s+/g, ' ').trim() || href
+      link.replaceWith(`[${label}](${href})`)
+    })
+    box.querySelectorAll('img, style, script').forEach(node => node.remove())
+    box.querySelectorAll('p, div, li, h1, h2, h3, h4, h5, h6, tr, blockquote, br').forEach(node => {
+      node.append('\n')
+    })
+    return (box.textContent || '').replace(/\n{3,}/g, '\n\n').trim()
+  }
+  return String(current?.text || '')
+}
+
+function escapeHtml(value) {
+  return String(value)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+}
+
+function renderTranslated(text) {
+  if (!text) {
+    return ''
+  }
+  const links = []
+  const hold = (html) => `\u0000${links.push(html) - 1}\u0000`
+  let out = escapeHtml(text)
+  out = out.replace(/\*\*([^*]+)\*\*/g, '$1')
+  out = out.replace(/`([^`]+)`/g, '$1')
+  out = out.replace(/^#{1,6}\s+/gm, '')
+  out = out.replace(/^[-*]\s+/gm, '· ')
+  out = out.replace(/\[([^\]]+)\]\((https?:\/\/[^\s()]+)\)/g, (m, label, url) =>
+      hold(`<a href="${url}" target="_blank" rel="noopener noreferrer">${label}</a>`))
+  out = out.replace(/https?:\/\/[^\s<>"')\]]+/g, url =>
+      hold(`<a href="${url}" target="_blank" rel="noopener noreferrer">${url}</a>`))
+  out = out.replace(/\u0000(\d+)\u0000/g, (m, i) => links[Number(i)] || '')
+  return out
+}
+
+const translatedHtml = computed(() => renderTranslated(translatedText.value))
+
+// 管理员在详情页手动把他人邮件标为已读（普通读信流程刻意不动别人的未读）
+const userStore = useUserStore()
+const canMarkOtherRead = computed(() => {
+  const current = email.value
+  if (!current?.emailId || current.unread !== EmailUnreadEnum.UNREAD) return false
+  if (!hasPerm('all-email:query')) return false
+  const mineId = userStore.user?.userId != null ? String(userStore.user.userId) : null
+  const ownerId = current.userId != null ? String(current.userId) : null
+  // 自己的邮件由读信流程自动标已读；他人的、无主邮件（userId 为 0/null）都提供手动按钮
+  if (mineId && ownerId && ownerId === mineId) return false
+  return true
+})
+
+function markOtherRead() {
+  const current = email.value
+  if (!current?.emailId) return
+  const emailId = current.emailId
+  ElMessageBox.confirm(t('markOtherReadConfirm'), t('markOtherRead'), {
+    confirmButtonText: t('confirm'),
+    cancelButtonText: t('cancel'),
+    type: 'warning'
+  }).then(() => emailReadByAdmin([emailId])).then(() => {
+    current.unread = EmailUnreadEnum.READ
+    if (emailStore.detailMap[emailId]) {
+      emailStore.detailMap[emailId].unread = EmailUnreadEnum.READ
+    }
+    emailStore.markListRead(emailId)
+    ElMessage({message: t('markOtherReadDone'), type: 'success', plain: true})
+  }).catch(() => {})
+}
+
+async function toggleTranslate() {
+  const emailId = email.value?.emailId
+  if (!emailId) return
+
+  if (translatedMap[emailId]) {
+    showTranslation.value = !showTranslation.value
+    return
+  }
+
+  const text = plainEmailText()
+  if (!text.trim()) {
+    ElMessage({message: t('noContentToTranslate'), type: 'warning', plain: true})
+    return
+  }
+
+  translateLoading.value = true
+  try {
+    const data = await emailTranslate(text)
+    const result = data?.translation || data?.data?.translation || ''
+    if (result) {
+      translatedMap[emailId] = result
+      translatedQueue.push(emailId)
+      while (translatedQueue.length > 20) {
+        delete translatedMap[translatedQueue.shift()]
+      }
+      showTranslation.value = true
+    }
+  } catch (e) {
+    console.error(e)
+  } finally {
+    translateLoading.value = false
+  }
+}
+
+watch(() => emailStore.contentData.email?.emailId, () => {
+  showTranslation.value = false
+})
 
 const email = computed(() => emailStore.contentData.email || {
   emailId: 0,
@@ -205,6 +347,7 @@ watch(
 
 onMounted(() => {
   tryMarkRead()
+  if (!userStore.user?.userId) userStore.refreshUserInfo()
   window.addEventListener('keydown', handleKeyDown);
   senderResizeObserver = new ResizeObserver(() => updateSenderWrap())
   if (sendNameRef.value) senderResizeObserver.observe(sendNameRef.value)
@@ -227,11 +370,52 @@ function handleKeyDown(event) {
   handleBack();
 }
 
-function openReply() {
+// 回复/转发前置校验：没有发件权限、额度用完都在点开写信框之前提示
+async function guardSend() {
+  try {
+    await userStore.refreshUserInfo()
+  } catch (e) {
+    // 拉取失败就沿用缓存，交给后端兜底
+  }
+
+  if (!hasPerm('email:send')) {
+    ElMessage({message: t('noSendPerm'), type: 'warning', plain: true})
+    return false
+  }
+
+  const role = userStore.user?.role || {}
+  const used = Number(userStore.user?.sendCount || 0)
+  const limit = Number(role.sendCount || 0)
+
+  if (role.sendType === 'ban') {
+    ElMessage({message: t('sendBanned'), type: 'warning', plain: true})
+    return false
+  }
+
+  // 收件人是站内邮箱时不占发件额度，只要角色有发件权限就能发
+  const target = String(email.value?.sendEmail || '')
+  const targetDomain = target.includes('@') ? '@' + target.split('@').pop().toLowerCase() : ''
+  const internalTarget = Boolean(targetDomain) && (settingStore.domainList || []).some(item => String(item).toLowerCase() === targetDomain)
+
+  if (!internalTarget && limit > 0 && used >= limit) {
+    ElMessage({
+      message: role.sendType === 'day' ? t('daySendLimitReached') : t('totalSendLimitReached'),
+      type: 'warning',
+      plain: true
+    })
+    return false
+  }
+
+  return true
+}
+
+async function openReply() {
+  if (!(await guardSend())) return
   uiStore.writerRef.openReply(email.value)
 }
 
-function openForward() {
+async function openForward() {
+  if (!(await guardSend())) return
   uiStore.writerRef.openForward(email.value)
 }
 
@@ -325,6 +509,50 @@ const handleDelete = () => {
 }
 </script>
 <style scoped lang="scss">
+.read-by-admin-btn {
+  transition: color 200ms;
+
+  &:hover {
+    color: var(--el-color-primary);
+  }
+}
+
+.translate-btn {
+  transition: color 200ms;
+
+  &.translate-on {
+    color: var(--el-color-primary);
+  }
+
+  &.translate-loading {
+    animation: translate-spin 1s linear infinite;
+  }
+}
+
+@keyframes translate-spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+.translate-pending {
+  color: var(--el-text-color-secondary);
+}
+
+.translated-text {
+  white-space: pre-wrap;
+  display: block;
+
+  :deep(a) {
+    color: var(--el-color-primary);
+    text-decoration: underline;
+    word-break: break-all;
+  }
+
+  word-break: break-word;
+  font-family: inherit;
+  line-height: 1.8;
+}
+
 .box {
   height: 100%;
   overflow: hidden;

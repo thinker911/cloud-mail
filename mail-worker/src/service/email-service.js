@@ -500,8 +500,8 @@ const emailService = {
 
 		}
 
-		//如果不是管理员，权限设置了发送次数
-		if (c.env.admin !== userRow.email && roleRow.sendCount) {
+		//如果不是管理员，权限设置了发送次数；站内互发不受次数限制（只要有发件权限）
+		if (c.env.admin !== userRow.email && roleRow.sendCount && !allInternal) {
 
 			if (userRow.sendCount >= roleRow.sendCount) {
 				if (roleRow.sendType === 'day') throw new BizError(t('daySendLimit'), 403);
@@ -1561,6 +1561,47 @@ const emailService = {
 		const { emailIds } = params;
 		await orm(c).update(email).set({ unread: emailConst.unread.READ }).where(and(eq(email.userId, userId), inArray(email.emailId, emailIds)));
 		notifyReadWsFromContext(c, { userId, emailIds });
+	},
+
+	// 管理员显式把他人邮件标为已读；普通已读接口只动自己的行，这里必须二次校验权限
+	async readByAdmin(c, params, userId) {
+		const ids = Array.isArray(params?.emailIds) ? params.emailIds : [];
+		if (!ids.length) {
+			return;
+		}
+
+		const crossUser = await this.canCrossUser(c, 'all', userId);
+		if (!crossUser) {
+			throw new BizError(t('unauthorized'), 403);
+		}
+
+		const rows = await orm(c)
+			.select({ emailId: email.emailId, userId: email.userId })
+			.from(email)
+			.where(inArray(email.emailId, ids))
+			.all();
+
+		const others = rows.filter(row => String(row.userId) !== String(userId));
+		if (!others.length) {
+			return;
+		}
+
+		const otherIds = others.map(row => row.emailId);
+		await orm(c).update(email)
+			.set({ unread: emailConst.unread.READ })
+			.where(and(inArray(email.emailId, otherIds), eq(email.unread, emailConst.unread.UNREAD)));
+
+		const grouped = new Map();
+		for (const row of others) {
+			const key = String(row.userId);
+			if (!grouped.has(key)) {
+				grouped.set(key, { userId: row.userId, emailIds: [] });
+			}
+			grouped.get(key).emailIds.push(row.emailId);
+		}
+		for (const item of grouped.values()) {
+			notifyReadWsFromContext(c, item);
+		}
 	},
 
 	async readAll(c, params, userId) {

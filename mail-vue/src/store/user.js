@@ -13,8 +13,9 @@ export const useUserStore = defineStore('user', {
             })
         },
         refreshUserInfo() {
-            loginUserInfo().then(user => {
+            return loginUserInfo().then(user => {
                 this.user = user
+                return user
             })
         }
     }
