@@ -176,6 +176,8 @@ let turnstileRecoveryAttempted = false
 const turnstileContainer = ref(null)
 const turnstileContainerKey = ref(0)
 let first = true
+// 首次进入时默认开启“全部邮箱”聚合视图
+let aggregateInit = false
 const addForm = reactive({
   email: '',
   suffix: settingStore.domainList[0]
@@ -435,6 +437,7 @@ function getAccountList() {
     }
 
     accounts.push(...list)
+    initAggregate()
 
     loading.value = false
     followLoading.value = false
@@ -443,6 +446,18 @@ function getAccountList() {
     loading.value = false
     followLoading.value = false
   })
+}
+
+/**
+ * 首次加载账号列表后，默认把当前账号切到“全部邮箱”聚合视图。
+ * 若已有账号处于聚合态则保持不动，避免覆盖用户的手动选择。
+ */
+function initAggregate() {
+  if (aggregateInit || accounts.length === 0) return
+  aggregateInit = true
+  if (accounts.some(item => item.allReceive === AccountAllReceiveEnum.ENABLED)) return
+  const target = accounts.find(item => item.accountId === accountStore.currentAccountId) || accounts[0]
+  if (target) setAllReceive(target)
 }
 
 
