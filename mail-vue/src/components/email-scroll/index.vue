@@ -626,12 +626,13 @@ const handleRead = () => {
     return;
   }
   const emailIds = getSelectedMailsIds();
+  if (!emailIds.length || !props.emailRead) return;
   props.emailRead(emailIds);
   localRead(emailIds);
 }
 
 function emailRead(emailId) {
-  props.emailRead([emailId])
+  props.emailRead?.([emailId])
   localRead([emailId]);
 }
 

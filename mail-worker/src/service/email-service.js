@@ -1581,18 +1581,17 @@ const emailService = {
 			.where(inArray(email.emailId, ids))
 			.all();
 
-		const others = rows.filter(row => String(row.userId) !== String(userId));
-		if (!others.length) {
+		if (!rows.length) {
 			return;
 		}
 
-		const otherIds = others.map(row => row.emailId);
+		const targetIds = rows.map(row => row.emailId);
 		await orm(c).update(email)
 			.set({ unread: emailConst.unread.READ })
-			.where(and(inArray(email.emailId, otherIds), eq(email.unread, emailConst.unread.UNREAD)));
+			.where(and(inArray(email.emailId, targetIds), eq(email.unread, emailConst.unread.UNREAD)));
 
 		const grouped = new Map();
-		for (const row of others) {
+		for (const row of rows) {
 			const key = String(row.userId);
 			if (!grouped.has(key)) {
 				grouped.set(key, { userId: row.userId, emailIds: [] });

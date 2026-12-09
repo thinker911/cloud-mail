@@ -3,6 +3,8 @@
     <emailScroll ref="sysEmailScroll"
                  :get-emailList="getEmailList"
                  :email-delete="allEmailDelete"
+                 :email-read="markReadSelected"
+                 :email-read-all="markReadAllSelected"
                  :star-add="starAdd"
                  :star-cancel="starCancel"
                  :show-star="false"
@@ -70,6 +72,8 @@ import {toUtc} from "@/utils/day.js";
 import {sleep} from "@/utils/time-utils.js";
 import {useSettingStore} from "@/store/setting.js";
 import {allEmailWs, isAutoRefreshEnabled} from "@/websocket/client.js";
+import {emailReadByAdmin} from "@/request/email.js";
+import {ElMessage, ElMessageBox} from "element-plus";
 
 defineOptions({
   name: 'all-email'
@@ -214,6 +218,37 @@ function rightSearch(type, value) {
     startDate: '',
     endDate: '',
   })
+}
+
+// 全部邮件里标已读会改到邮件主人的状态，统一先确认再发请求
+function confirmMarkRead(emailIds) {
+  if (!emailIds?.length) return
+  ElMessageBox.confirm(
+      t('markOthersReadConfirm'),
+      t('markAsRead'),
+      {
+        confirmButtonText: t('confirm'),
+        cancelButtonText: t('cancel'),
+        type: 'warning'
+      }
+  ).then(() => emailReadByAdmin(emailIds)).then(() => {
+    ElMessage({message: t('markReadSuccess'), type: 'success', plain: true})
+    sysEmailScroll.value?.refreshList()
+  }).catch(() => {
+    // 取消时把列表从服务端拉回，撤掉本地先改的已读样式
+    sysEmailScroll.value?.refreshList()
+  })
+}
+
+function markReadSelected(emailIds) {
+  confirmMarkRead(emailIds)
+}
+
+function markReadAllSelected() {
+  const ids = (sysEmailScroll.value?.emailList || [])
+      .filter(item => item.unread === 0)
+      .map(item => item.emailId)
+  confirmMarkRead(ids)
 }
 
 function jumpContent(email) {
