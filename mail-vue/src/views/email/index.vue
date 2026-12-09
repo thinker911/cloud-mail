@@ -6,7 +6,7 @@
                :emailDelete="emailDelete"
                :star-add="starAdd"
                :star-cancel="starCancel"
-               :email-read="emailRead"
+               :email-read="markReadSelected"
                :email-read-all="readAll"
                :show-unread="true"
                :highlight-text="emailStore.searchParams.text"
@@ -22,9 +22,12 @@ import {useAccountStore} from "@/store/account.js";
 import {useEmailStore} from "@/store/email.js";
 import {useSettingStore} from "@/store/setting.js";
 import emailScroll from "@/components/email-scroll/index.vue"
-import {emailList, emailDelete, emailLatest, emailRead, emailReadAll} from "@/request/email.js";
+import {emailList, emailDelete, emailLatest, emailRead, emailReadAll, emailReadByAdmin} from "@/request/email.js";
 import {starAdd, starCancel} from "@/request/star.js";
 import {hasPerm} from "@/perm/perm.js";
+import {useUserStore} from "@/store/user.js";
+import {ElMessage, ElMessageBox} from "element-plus";
+import {useI18n} from "vue-i18n";
 import {defineOptions, onBeforeUnmount, onMounted, ref, watch} from "vue";
 import {sleep} from "@/utils/time-utils.js";
 import router from "@/router/index.js";
@@ -37,6 +40,8 @@ defineOptions({
   name: 'email'
 })
 
+const {t} = useI18n();
+const userStore = useUserStore();
 const emailStore = useEmailStore();
 const accountStore = useAccountStore();
 const settingStore = useSettingStore();
@@ -88,11 +93,58 @@ function listScope() {
   return hasPerm('all-email:query') ? 'all' : undefined
 }
 
+// 判断这条是否不属于当前登录账号（他人账号或无主邮件）
+function isOthersEmail(item) {
+  const mine = userStore.user?.userId
+  const owner = item?.userId
+  if (mine == null || owner == null) return true
+  const ownerId = String(owner)
+  return ownerId === '0' || ownerId !== String(mine)
+}
+
+// 收件箱（含管理员全站视图）标已读：碰到别人的邮件要先确认，并走管理员接口才会落库
+function markReadSelected(emailIds) {
+  if (!emailIds?.length) return
+  const list = scroll.value?.emailList || []
+  const hasOthers = emailIds.some(id =>
+      isOthersEmail(list.find(item => String(item.emailId) === String(id))))
+
+  if (!hasOthers) {
+    emailRead(emailIds)
+    return
+  }
+
+  ElMessageBox.confirm(t('markOthersReadConfirm'), t('markAsRead'), {
+    confirmButtonText: t('confirm'),
+    cancelButtonText: t('cancel'),
+    type: 'warning'
+  }).then(() => emailReadByAdmin(emailIds)).then(() => {
+    ElMessage({message: t('markReadSuccess'), type: 'success', plain: true})
+    scroll.value?.refreshList()
+  }).catch(() => {
+    // 取消或失败都把列表拉回，撤掉本地先改的已读样式
+    scroll.value?.refreshList()
+  })
+}
+
 function readAll() {
   const current = accountStore.currentAccount;
-  emailReadAll(current?.accountId, current?.allReceive, 0, listScope()).then(() => {
+  const scope = listScope();
+  const run = () => emailReadAll(current?.accountId, current?.allReceive, 0, scope).then(() => {
     scroll.value.refreshList();
-  })
+  });
+
+  // 管理员全站视图下全选标已读会改到所有人，先确认
+  if (scope !== 'all') {
+    run();
+    return;
+  }
+
+  ElMessageBox.confirm(t('markAllOthersReadConfirm'), t('markAsRead'), {
+    confirmButtonText: t('confirm'),
+    cancelButtonText: t('cancel'),
+    type: 'warning'
+  }).then(run).catch(() => scroll.value?.refreshList())
 }
 
 function jumpContent(email) {

@@ -24,6 +24,7 @@ const en = {
     markOtherReadDone: 'Marked as read, the owner\'s inbox will sync',
     markOthersReadConfirm: 'These may include emails owned by other accounts. Marking them read changes their owners\' state and their inboxes will sync. Continue?',
     markReadSuccess: 'Marked as read',
+    markAllOthersReadConfirm: 'This marks every unread email in this view as read, including emails owned by other accounts. Their reading state will change. Continue?',
     markOtherReadConfirm: 'This email belongs to another account. Marking it read changes that owner\'s state and their inbox will sync. Continue?',
     confirm: 'Confirm',
     cancel: 'Cancel',

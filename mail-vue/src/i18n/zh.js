@@ -24,6 +24,7 @@ const zh = {
     markOtherReadDone: '已标记为已读，对方的收件箱会同步',
     markOthersReadConfirm: '这里可能包含其他账号的邮件，标记已读会改到邮件主人的阅读状态，对方的收件箱会同步。确定继续？',
     markReadSuccess: '已标记为已读',
+    markAllOthersReadConfirm: '这会把这个视图下所有未读邮件标为已读，其中包含其他账号的邮件，对方的阅读状态会被改动。确定继续？',
     markOtherReadConfirm: '这封邮件属于其他账号。标记已读会改到对方的阅读状态，对方的收件箱会同步成已读。确定继续？',
     confirm: '确定',
     cancel: '取消',
